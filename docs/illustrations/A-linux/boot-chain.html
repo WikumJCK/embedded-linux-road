@@ -1,0 +1,353 @@
+<meta charset="utf-8">
+<title>The Boot Chain</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a copper "trace" of boot stages across the top; below it, the active stage as a card
+   (story on the left; privilege ladder, memory and serial console on the right). */
+:root {
+  --paper: #F1F5F4; --panel: #FFFFFF; --ink: #12201E; --muted: #586A67; --line: #D2DCDA;
+  --copper: #B0521C; --mask: #0D7A68; --el1: #B0521C; --el2: #5847C2; --el3: #A12F49; --sel1: #4A6178;
+  --rom: #6B7280; --term-bg: #0F1A19; --term-fg: #CFE3DE; --term-dim: #6F8984;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --el1: #E58A52; --el2: #A397F5; --el3: #EE7189; --sel1: #8FA8C0;
+  --rom: #9AA3AF; --term-bg: #070D0C; --term-fg: #CFE3DE; --term-dim: #5E7772; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --el1: #E58A52; --el2: #A397F5; --el3: #EE7189; --sel1: #8FA8C0;
+  --rom: #9AA3AF; --term-bg: #070D0C; --term-fg: #CFE3DE; --term-dim: #5E7772; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  margin: 0; padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--copper); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 4vw, 38px); line-height: 1.1; margin: 4px 0 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
+.controls-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--panel); }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 500 13px var(--font-body); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+select { font: 500 13px var(--font-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+button:focus-visible, select:focus-visible, .node:focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+
+/* The trace */
+.trace-scroll { overflow-x: auto; padding: 6px 2px 10px; }
+.trace { position: relative; display: grid; grid-template-columns: repeat(10, minmax(88px, 1fr)); min-width: 900px; }
+.trace .rail, .trace .fill { position: absolute; top: 21px; height: 3px; border-radius: 2px; }
+.trace .rail { background: var(--line); }
+.trace .fill { background: var(--copper); transition: width .45s ease; }
+.node { position: relative; display: grid; justify-items: center; gap: 6px; background: none; border: 0; cursor: pointer; padding: 0 4px; color: var(--muted); font: inherit; }
+.pad { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); border: 2px solid var(--line);
+  font: 600 13px var(--font-mono); color: var(--muted); transition: all .3s ease; position: relative; z-index: 1; }
+.node.done .pad { border-color: var(--copper); color: var(--copper); }
+.node.active .pad { background: var(--copper); border-color: var(--copper); color: var(--panel); transform: scale(1.12); box-shadow: 0 0 0 6px color-mix(in srgb, var(--copper) 18%, transparent); }
+.node .lbl { font-size: 12.5px; font-weight: 500; text-align: center; line-height: 1.25; }
+.node.active .lbl { color: var(--ink); font-weight: 600; }
+
+/* Stage card */
+.stage { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+.stage h2 { font-family: var(--font-display); font-size: 24px; margin: 2px 0 2px; line-height: 1.2; }
+.where { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); }
+.story p { margin: 10px 0 0; max-width: 62ch; }
+.story .analogy { font-size: 17px; line-height: 1.5; }
+.story ul { margin: 10px 0 0; padding-left: 18px; }
+.story li { margin: 4px 0; }
+.story code, .board code { font-family: var(--font-mono); font-size: .88em; background: color-mix(in srgb, var(--copper) 10%, transparent); padding: 1px 5px; border-radius: 4px; }
+.handoff { margin-top: 14px; display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--muted); }
+.handoff b { color: var(--ink); font-weight: 600; }
+.board { margin-top: 14px; border-left: 3px solid var(--mask); padding: 6px 0 6px 12px; font-size: 14px; }
+.board .bt { font: 600 11.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--mask); }
+
+.side { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.panel-title { font: 600 11.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.ladder { display: grid; gap: 4px; }
+.rung { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; font-size: 13px; }
+.rung .tag { font: 600 12px var(--font-mono); text-align: center; padding: 4px 0; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); transition: all .3s; }
+.rung .what { color: var(--muted); }
+.rung.on .tag { color: var(--panel); border-color: transparent; }
+.rung.on .what { color: var(--ink); font-weight: 600; }
+.rung[data-el="EL3"].on .tag { background: var(--el3); }
+.rung[data-el="SEL1"].on .tag { background: var(--sel1); }
+.rung[data-el="EL2"].on .tag { background: var(--el2); }
+.rung[data-el="EL1"].on .tag { background: var(--el1); }
+.rung[data-el="EL0"].on .tag { background: var(--mask); }
+.rung[data-el="ROM"].on .tag { background: var(--rom); }
+.mem { display: grid; grid-template-columns: 1fr 3fr; gap: 6px; }
+.mem div { border: 1.5px dashed var(--line); border-radius: 8px; padding: 8px; font-size: 12px; color: var(--muted); min-height: 52px; transition: all .3s; }
+.mem div b { display: block; font: 600 12px var(--font-mono); color: var(--ink); }
+.mem div.live { border-style: solid; border-color: var(--copper); color: var(--ink); background: color-mix(in srgb, var(--copper) 7%, transparent); }
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: 10px; padding: 12px 14px; font: 12px/1.6 var(--font-mono); overflow-x: auto; white-space: pre; min-height: 120px; }
+.term .dim { color: var(--term-dim); }
+.term .caret { display: inline-block; width: 7px; height: 13px; background: var(--term-fg); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.btns { display: flex; gap: 8px; }
+.btn { font: 600 14px var(--font-body); border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 9px 16px; cursor: pointer; }
+.btn.primary { background: var(--copper); border-color: var(--copper); color: var(--panel); }
+.btn:disabled { opacity: .4; cursor: default; }
+.hint { color: var(--muted); font-size: 13px; }
+.hint kbd { font: 600 11px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--panel); }
+.quiz { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+.quiz summary { cursor: pointer; font-weight: 600; }
+.quiz ol { margin: 10px 0 0; padding-left: 20px; }
+
+@media (max-width: 760px) {
+  .stage { grid-template-columns: 1fr; padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Week 1 · Lesson 1.2 · Linux internals</div>
+      <h1>From power button to login prompt</h1>
+      <p class="sub">Ten hand-offs. Each stage wakes up, makes the machine a little more capable, loads the next stage, and gets out of the way. Step through them.</p>
+    </div>
+    <div class="controls-top">
+      <div class="seg" role="group" aria-label="Explanation depth">
+        <button id="mode-simple" aria-pressed="true">Simple</button>
+        <button id="mode-real" aria-pressed="false">Real detail</button>
+      </div>
+      <label class="hint" for="board">Board</label>
+      <select id="board">
+        <option value="generic">Generic arm64</option>
+        <option value="am62a">TI AM62A</option>
+        <option value="imx95">NXP i.MX95</option>
+        <option value="rpi4">Raspberry Pi 4</option>
+        <option value="uefi">Ubuntu arm64 server (UEFI)</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="trace-scroll" id="traceScroll"><div class="trace" id="trace"><div class="rail" id="rail"></div><div class="fill" id="fill"></div></div></div>
+
+  <section class="stage" aria-live="polite">
+    <div class="story">
+      <div class="where" id="where"></div>
+      <h2 id="title"></h2>
+      <div id="body"></div>
+      <div class="board" id="boardnote"></div>
+      <div class="handoff"><span>Hands off to →</span><b id="next"></b></div>
+    </div>
+    <div class="side">
+      <div>
+        <div class="panel-title">Privilege level (who's in charge)</div>
+        <div class="ladder" id="ladder">
+          <div class="rung" data-el="ROM"><span class="tag">ROM</span><span class="what">Silicon code, not yet "Arm-level"</span></div>
+          <div class="rung" data-el="EL3"><span class="tag">EL3</span><span class="what">Secure monitor: TF-A</span></div>
+          <div class="rung" data-el="SEL1"><span class="tag">S-EL1</span><span class="what">Secure OS: OP-TEE</span></div>
+          <div class="rung" data-el="EL2"><span class="tag">EL2</span><span class="what">Hypervisor / bootloader</span></div>
+          <div class="rung" data-el="EL1"><span class="tag">EL1</span><span class="what">Linux kernel</span></div>
+          <div class="rung" data-el="EL0"><span class="tag">EL0</span><span class="what">User programs</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="panel-title">Where the code runs</div>
+        <div class="mem">
+          <div id="mem-sram"><b>SRAM</b>on-chip, ~256 KiB–1 MiB</div>
+          <div id="mem-dram"><b>DRAM (DDR)</b>gigabytes, but dead until someone trains it</div>
+        </div>
+      </div>
+      <div>
+        <div class="panel-title">Serial console (example)</div>
+        <div class="term" id="term"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="nav">
+    <div class="btns">
+      <button class="btn" id="prev">◀ Back</button>
+      <button class="btn primary" id="nextBtn">Next ▶</button>
+      <button class="btn" id="play">▶ Auto-play</button>
+    </div>
+    <div class="hint">Keys: <kbd>←</kbd> <kbd>→</kbd> to step · <kbd>S</kbd> simple/real</div>
+  </div>
+
+  <details class="quiz">
+    <summary>Check yourself (try before opening the lesson)</summary>
+    <ol>
+      <li>Why can't the first-stage loader just load the kernel straight into DRAM?</li>
+      <li>Which stage stays resident in memory after Linux is running, and why?</li>
+      <li>What three things does U-Boot hand to the kernel?</li>
+      <li>Why does an initramfs exist if the kernel can mount a root filesystem itself?</li>
+      <li>On your i.MX95 or AM62A, which stage would you look at first if the board prints nothing at all?</li>
+    </ol>
+  </details>
+</div>
+
+<script>
+const STAGES = [
+  { short: "Power", el: "ROM", mem: "none", title: "Power on & reset",
+    where: "PMIC → SoC reset line",
+    simple: `<p class="analogy">Lights switch on in an empty factory. Nothing knows what to do yet, except one tiny program that was burned into the chip at the factory.</p>`,
+    real: `<ul><li>The <b>PMIC</b> brings up the power rails in a fixed order (core, I/O, DDR). Wrong order = random failures. This is why bring-up starts with a scope on the rails.</li><li>The reset line releases. The boot core starts executing at its fixed <b>reset vector</b>, which points into on-chip ROM.</li><li>Boot-mode pins (or fuses) are sampled: they decide whether ROM looks at SD, eMMC, SPI-NOR, USB or UART.</li></ul>`,
+    next: "Boot ROM", term: `<span class="dim">(no output yet: UART isn't even configured)</span>` },
+  { short: "Boot ROM", el: "ROM", mem: "sram", title: "Boot ROM",
+    where: "Mask ROM inside the SoC · runs from on-chip SRAM",
+    simple: `<p class="analogy">A night guard with a single instruction card: "Go to the storage shelf the pins point at, fetch the next instruction card, check it's genuine, and follow it."</p>`,
+    real: `<ul><li>Code is fixed in silicon. You can't change it; you can only configure it with boot pins and <b>fuses</b>.</li><li>Initialises the minimum: one clock, the boot device controller, and SRAM.</li><li>Loads the first-stage image into <b>SRAM</b> (DRAM isn't usable yet). With secure boot fused, it verifies the image's signature against a key hash burned in fuses: <b>root of trust</b>.</li><li>Fallback: if nothing bootable is found, many ROMs offer a USB/UART recovery mode (e.g. NXP <code>uuu</code>, TI DFU).</li></ul>`,
+    next: "First-stage loader (SPL)", term: `<span class="dim">(ROMs are usually silent. Some print one line, or stay quiet unless boot fails)</span>` },
+  { short: "SPL", el: "EL3", mem: "sram", title: "First-stage loader (SPL)",
+    where: "U-Boot SPL (or vendor first stage) · in SRAM",
+    simple: `<p class="analogy">A small advance team that fits in the tiny on-chip room. Its main job: switch on the big warehouse, which is the gigabytes of DDR memory.</p>`,
+    real: `<ul><li><b>SPL</b> = Secondary Program Loader: a cut-down U-Boot small enough for SRAM.</li><li>Its key job: <b>DDR training</b>, timing calibration so DRAM works reliably. A board with bad DDR settings dies here.</li><li>Sets up the boot console UART, so this is the first output you usually see.</li><li>Loads the next images (TF-A, OP-TEE, U-Boot proper) into DRAM, often from a FIT image, and verifies them if secure boot is on.</li></ul>`,
+    next: "TF-A (BL31)",
+    term: `U-Boot SPL 2024.04 (example build)\nSYSFW ABI: 3.1 (firmware)\nDRAM:  4 GiB\nTrying to boot from MMC2` },
+  { short: "TF-A", el: "EL3", mem: "dram", title: "Trusted Firmware-A (BL31)",
+    where: "EL3 secure monitor · stays resident in DRAM forever",
+    simple: `<p class="analogy">The building's security office, installed in the most privileged room. It never leaves. Later, when Linux wants to switch a CPU core on or off, it has to ask this office.</p>`,
+    real: `<ul><li>Runs at <b>EL3</b>, the highest Arm exception level. It owns the switch between the secure and normal worlds.</li><li>Implements <b>PSCI</b>: Linux calls it (via an <code>smc</code> instruction) to power cores on/off, suspend, and reboot.</li><li>Starts OP-TEE in the secure world if present, then drops to <b>EL2</b> (non-secure) to run U-Boot.</li><li>This is why <code>cpu_on</code> issues on a new SoC are often TF-A bugs, not kernel bugs.</li></ul>`,
+    next: "OP-TEE (optional)",
+    term: `NOTICE:  BL31: v2.10.0(release)\nNOTICE:  BL31: Built : 10:21:07, Mar 12 2025` },
+  { short: "OP-TEE", el: "SEL1", mem: "dram", title: "OP-TEE (secure world)",
+    where: "S-EL1 · a reserved, firewalled slice of DRAM",
+    simple: `<p class="analogy">A locked vault next to the security office. It holds keys and does secret work. Linux can pass notes through a slot, but it can never see inside.</p>`,
+    real: `<ul><li>A small <b>Trusted Execution Environment</b> OS. Trusted Applications run here: key storage, DRM, secure firmware update checks, fTPM.</li><li>Linux talks to it through the <code>tee</code> driver (<code>/dev/tee0</code>) and TF-A forwards the calls.</li><li>Its memory is carved out of DRAM and protected by a firewall (TZASC), so you'll see a <code>reserved-memory</code> node for it in the device tree.</li><li>Optional: many hobby boards skip it.</li></ul>`,
+    next: "U-Boot proper",
+    term: `I/TC: OP-TEE version: 4.2.0 (example)\nI/TC: Primary CPU switching to normal world boot` },
+  { short: "U-Boot", el: "EL2", mem: "dram", title: "U-Boot proper",
+    where: "Normal world, EL2 · in DRAM",
+    simple: `<p class="analogy">The receptionist with a full toolbox. It can read filesystems, fetch files over the network and give you a command prompt. It finds three things, the kernel, a map of the hardware, and a starter kit, places them in memory and hands over.</p>`,
+    real: `<ul><li>Full drivers: MMC, USB, Ethernet, filesystems (FAT, ext4). An environment with variables such as <code>bootcmd</code>, <code>bootargs</code>, <code>fdtfile</code>.</li><li>Uses <b>bootflow/bootstd</b> (or <code>extlinux.conf</code>, boot scripts) to find the OS.</li><li>Loads the <b>kernel Image</b>, <b>device tree blob (DTB)</b> with any <b>overlays</b> applied, and the <b>initramfs</b> into RAM at <code>kernel_addr_r</code>, <code>fdt_addr_r</code>, <code>ramdisk_addr_r</code>.</li><li>Jumps to the kernel with <code>x0</code> = DTB address (the arm64 boot protocol).</li></ul>`,
+    next: "Linux kernel",
+    term: `U-Boot 2024.04 (example)\nModel: Your Board\nDRAM:  4 GiB\nHit any key to stop autoboot:  0\nScanning for bootflows...\nBooting: mmc1 extlinux /boot/extlinux/extlinux.conf\nStarting kernel ...` },
+  { short: "Kernel", el: "EL1", mem: "dram", title: "Linux kernel",
+    where: "EL1 (or EL2 with VHE) · start_kernel()",
+    simple: `<p class="analogy">The factory manager arrives. They switch on virtual memory, set up the schedule of who works when, read the hardware map, and wake every machine (driver) that's listed on it.</p>`,
+    real: `<ul><li><code>head.S</code>: sets up early page tables and turns the <b>MMU</b> on. From here on, addresses are virtual.</li><li><code>start_kernel()</code>: memory zones, the scheduler, the IRQ controller (GIC), timers, the console.</li><li>Parses the <b>device tree</b> and creates <code>platform_device</code>s. Drivers register, and <b>probe</b> runs on each match, deferring if a dependency isn't ready yet.</li><li>Unpacks the initramfs into a RAM filesystem and runs <code>/init</code> as <b>PID 1</b>.</li></ul>`,
+    next: "initramfs /init",
+    term: `Booting Linux on physical CPU 0x0000000000 [0x412fd050]\nLinux version 6.8.0-xx-generic (example)\nMachine model: Your Board\nNR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0\nUnpacking initramfs...\nRun /init as init process` },
+  { short: "initramfs", el: "EL0", mem: "dram", title: "initramfs (early userspace)",
+    where: "First userspace, EL0 · a RAM filesystem",
+    simple: `<p class="analogy">A starter kit in a backpack: the few tools needed to find and unlock the real storage. That might mean loading a disk driver, decrypting a partition, or waiting for a slow USB stick.</p>`,
+    real: `<ul><li>A cpio archive the kernel unpacks into tmpfs. It's built by <code>initramfs-tools</code> (Ubuntu) or <code>dracut</code>, or by Yocto image classes.</li><li>Loads the modules needed for the root device, then sets up <b>LUKS/TPM unlock</b>, LVM, RAID and filesystem checks.</li><li>Mounts the real root filesystem and runs <code>switch_root</code>, which hands PID 1 to the real <code>/sbin/init</code>.</li><li>Tiny embedded systems often skip it and pass <code>root=/dev/mmcblk0p2</code> directly.</li></ul>`,
+    next: "systemd (PID 1)",
+    term: `Begin: Loading essential drivers ... done.\nBegin: Mounting root file system ... done.\nEXT4-fs (mmcblk1p2): mounted filesystem with ordered data mode` },
+  { short: "systemd", el: "EL0", mem: "dram", title: "systemd (PID 1)",
+    where: "/sbin/init → systemd · EL0",
+    simple: `<p class="analogy">The shift supervisor. It reads a list of every job and which jobs depend on which, then starts as many as possible at the same time, in a safe order.</p>`,
+    real: `<ul><li>Reads <b>unit</b> files and builds a dependency graph towards the <b>default target</b> (<code>multi-user.target</code> or <code>graphical.target</code>).</li><li>Starts <code>udev</code> (device nodes, firmware, module autoload), <code>journald</code>, networking, mounts, and your services, in parallel where possible.</li><li>Measure it: <code>systemd-analyze</code>, <code>blame</code>, <code>critical-chain</code>, <code>plot &gt; boot.svg</code>. Week 6 starts here.</li></ul>`,
+    next: "Login",
+    term: `systemd[1]: systemd 255 running in system mode (example)\n[  OK  ] Started Journal Service.\n[  OK  ] Reached target Network.\n[  OK  ] Reached target Multi-User System.` },
+  { short: "Login", el: "EL0", mem: "dram", title: "Login prompt",
+    where: "getty on the serial console · EL0",
+    simple: `<p class="analogy">The doors open. Ten hand-offs, usually in 5 to 40 seconds, and each one could fail in its own way. Now you know where to look.</p>`,
+    real: `<ul><li><code>serial-getty@ttyS2.service</code> (the name depends on your UART) prints the prompt; <code>login</code> or SSH lets you in.</li><li>Each earlier stage had its own failure mode. <b>No output at all</b>: power, boot pins, or ROM couldn't find or verify SPL. <b>SPL prints but hangs</b>: DDR config. <b>Kernel hangs after "Starting kernel"</b>: wrong DTB, earlycon, or memory. <b>Panic: VFS unable to mount root</b>: <code>root=</code> or a missing driver.</li></ul>`,
+    next: "You. Now break it in Lab 01.",
+    term: `Ubuntu 24.04 LTS myboard ttyS2\n\nmyboard login: <span class="caret"></span>` },
+];
+
+const BOARDS = {
+  generic: {},
+  am62a: {
+    1: `On TI K3 parts the ROM runs on a <b>Cortex-R5</b> in the wake-up domain, not on the A53s. It loads <code>tiboot3.bin</code> (R5 SPL + the TIFS security firmware).`,
+    2: `<b>Two SPLs:</b> the R5 SPL trains DDR and loads <code>tispl.bin</code> (TF-A, OP-TEE, DM firmware, A53 SPL). Then the A53 SPL loads <code>u-boot.img</code>. Your Yocto build makes all three files.`,
+    3: `TF-A runs on the A53 cluster. TIFS (the security firmware on its own core) handles clocks, power and firewalls via TI-SCI.`,
+    6: `Your Yocto DT overlays get applied here or in U-Boot (<code>name_overlays</code>), on top of <code>k3-am62a7-sk.dtb</code>-style base trees.`,
+  },
+  imx95: {
+    1: `The i.MX95 ROM works with the <b>EdgeLock Enclave (ELE)</b>, which authenticates the boot container (AHAB). DDR is initialised by an OEI image, and a <b>System Manager</b> on the Cortex-M33 owns power and clocks.`,
+    2: `<code>imx-boot</code> (built by <code>imx-mkimage</code>) bundles the ELE firmware, OEI/DDR init, the System Manager, SPL, TF-A and U-Boot into one container: the file you flash at offset on eMMC/SD.`,
+    3: `Linux asks the System Manager (via SCMI) for clocks and power domains. That's why i.MX95 DTs reference <code>scmi</code> clocks instead of raw clock registers.`,
+    6: `Your <code>imx-image-full</code> kernel is NXP's <code>linux-imx</code>. Camera nodes (ISI, CSI-2) and your FPGA-I2C tree come from the board DTS plus overlays.`,
+  },
+  rpi4: {
+    1: `On a Pi 4, the <b>VideoCore GPU</b> boots first, not the Arm cores. Its ROM loads a bootloader from the SPI <b>EEPROM</b>.`,
+    2: `The EEPROM bootloader loads <code>start4.elf</code> (GPU firmware) from the FAT partition. It reads <code>config.txt</code>, trains SDRAM and loads <code>kernel8.img</code> + DTB + overlays itself. There's no SPL as such.`,
+    3: `A small <b>armstub</b> runs at EL3 to set up the Arm cores before the kernel. TF-A is optional on the Pi.`,
+    5: `U-Boot is optional on a Pi: the firmware can boot the kernel directly. Ubuntu and Yocto images may or may not use U-Boot in between.`,
+  },
+  uefi: {
+    1: `Arm servers (SystemReady) ship <b>UEFI firmware</b>, typically TF-A + EDK2, in flash. It behaves like a PC.`,
+    5: `Instead of U-Boot: UEFI → <b>shim</b> (signed by Microsoft) → <b>GRUB</b> (signed by Canonical) → a signed kernel. That's <b>Secure Boot</b>, the chain of trust from week 7. Hardware description comes from <b>ACPI</b> tables instead of a DT.`,
+    7: `Ubuntu builds its initramfs with <code>initramfs-tools</code>. For FDE, this stage unlocks LUKS with a passphrase or the TPM.`,
+  },
+};
+
+const EL_ROWS = ["ROM","EL3","SEL1","EL2","EL1","EL0"];
+let i = 0, mode = "simple", timer = null;
+const $ = (id) => document.getElementById(id);
+
+function buildTrace() {
+  const t = $("trace");
+  STAGES.forEach((s, k) => {
+    const b = document.createElement("button");
+    b.className = "node"; b.type = "button";
+    b.setAttribute("aria-label", `Stage ${k+1}: ${s.title}`);
+    b.innerHTML = `<span class="pad">${String(k+1).padStart(2,"0")}</span><span class="lbl">${s.short}</span>`;
+    b.addEventListener("click", () => { stop(); go(k); });
+    t.appendChild(b);
+  });
+}
+
+function go(k) {
+  i = Math.max(0, Math.min(STAGES.length - 1, k));
+  const s = STAGES[i];
+  $("where").textContent = s.where;
+  $("title").textContent = s.title;
+  $("body").innerHTML = mode === "simple" ? s.simple : s.real;
+  $("next").textContent = s.next;
+  const note = (BOARDS[$("board").value] || {})[i];
+  $("boardnote").hidden = !note;
+  if (note) $("boardnote").innerHTML = `<div class="bt">On ${$("board").selectedOptions[0].text}</div>${note}`;
+  $("term").innerHTML = s.term;
+  document.querySelectorAll(".node").forEach((n, k) => {
+    n.classList.toggle("active", k === i); n.classList.toggle("done", k < i);
+    if (k === i) n.setAttribute("aria-current", "step"); else n.removeAttribute("aria-current");
+  });
+  const nodes = document.querySelectorAll(".node");
+  const first = nodes[0], cur = nodes[i], last = nodes[nodes.length - 1];
+  const c = (n) => n.offsetLeft + n.offsetWidth / 2;
+  $("rail").style.left = $("fill").style.left = c(first) + "px";
+  $("rail").style.width = (c(last) - c(first)) + "px";
+  $("fill").style.width = (c(cur) - c(first)) + "px";
+  document.querySelectorAll(".rung").forEach(r => r.classList.toggle("on", r.dataset.el === s.el));
+  $("mem-sram").classList.toggle("live", s.mem === "sram");
+  $("mem-dram").classList.toggle("live", s.mem === "dram");
+  $("prev").disabled = i === 0;
+  $("nextBtn").disabled = i === STAGES.length - 1;
+  const sc = $("traceScroll");
+  if (sc.scrollWidth > sc.clientWidth) sc.scrollTo({ left: c(cur) - sc.clientWidth / 2, behavior: "smooth" });
+}
+function setMode(m) {
+  mode = m;
+  $("mode-simple").setAttribute("aria-pressed", m === "simple");
+  $("mode-real").setAttribute("aria-pressed", m === "real");
+  go(i);
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; $("play").textContent = "▶ Auto-play"; } }
+function play() {
+  if (timer) return stop();
+  if (i === STAGES.length - 1) go(0);
+  $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => { if (i >= STAGES.length - 1) stop(); else go(i + 1); }, 4200);
+}
+
+buildTrace();
+$("prev").onclick = () => { stop(); go(i - 1); };
+$("nextBtn").onclick = () => { stop(); go(i + 1); };
+$("play").onclick = play;
+$("mode-simple").onclick = () => setMode("simple");
+$("mode-real").onclick = () => setMode("real");
+$("board").onchange = () => { try { localStorage.setItem("boot-board", $("board").value); } catch (e) {} go(i); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") { stop(); go(i + 1); }
+  if (e.key === "ArrowLeft") { stop(); go(i - 1); }
+  if (e.key === "s" || e.key === "S") setMode(mode === "simple" ? "real" : "simple");
+});
+try { const b = localStorage.getItem("boot-board"); if (b && BOARDS[b]) $("board").value = b; } catch (e) {}
+window.addEventListener("resize", () => go(i));
+go(0);
+</script>

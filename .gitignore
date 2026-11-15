@@ -1,0 +1,17 @@
+# Private learner data: CV, progress, journal, copyrighted books.
+# It is its own private git repo. Never publish it.
+me/
+
+# ChatGPT bridge: inbox and generated pack contain personal progress
+bridge/chatgpt/inbox/*
+!bridge/chatgpt/inbox/.gitkeep
+bridge/chatgpt/context-pack.md
+
+# Never commit PDFs (copyright) anywhere in the public repo
+*.pdf
+
+# Build output
+site/
+__pycache__/
+*.pyc
+.venv/

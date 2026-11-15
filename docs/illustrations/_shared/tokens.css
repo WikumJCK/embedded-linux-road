@@ -1,0 +1,28 @@
+/* Embedded Linux Road: shared illustration tokens.
+   Copy this block inline into every illustration (artifacts must be self-contained).
+   Concept: "PCB": solder-mask paper, copper traces, exception-level colour coding. */
+:root {
+  --paper: #F1F5F4;   /* page ground, cool green-grey */
+  --panel: #FFFFFF;   /* raised surfaces */
+  --ink: #12201E;     /* text */
+  --muted: #586A67;   /* secondary text */
+  --line: #D2DCDA;    /* hairlines, traces at rest */
+  --copper: #B0521C;  /* primary accent: active trace, focus */
+  --mask: #0D7A68;    /* secondary accent: user space / EL0 */
+  --el1: #B0521C;     /* kernel */
+  --el2: #5847C2;     /* hypervisor */
+  --el3: #A12F49;     /* secure monitor */
+  --sel1: #4A6178;    /* secure world OS */
+  --term-bg: #0F1A19; --term-fg: #CFE3DE;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --el1: #E58A52; --el2: #A397F5; --el3: #EE7189; --sel1: #8FA8C0;
+  --term-bg: #070D0C; --term-fg: #CFE3DE; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --el1: #E58A52; --el2: #A397F5; --el3: #EE7189; --sel1: #8FA8C0;
+  --term-bg: #070D0C; --term-fg: #CFE3DE; color-scheme: dark; }

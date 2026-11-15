@@ -1,0 +1,91 @@
+site_name: Embedded Linux Road
+site_description: From transistors to Ubuntu on new silicon. A practical, illustrated road to senior Embedded Linux engineering.
+docs_dir: docs
+theme:
+  name: material
+  language: en
+  font:
+    text: Inter
+    code: JetBrains Mono
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: teal
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: teal
+      toggle: { icon: material/weather-sunny, name: Light mode }
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+    - content.tabs.link
+  icon:
+    logo: material/chip
+extra_css:
+  - assets/stylesheets/extra.css
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - footnotes
+  - def_list
+  - abbr
+  - toc: { permalink: true }
+  - pymdownx.details
+  - pymdownx.highlight: { anchor_linenums: true }
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.tasklist: { custom_checkbox: true }
+  - pymdownx.tabbed: { alternate_style: true }
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+not_in_nav: |
+  lessons/_template.md
+nav:
+  - Start here: index.md
+  - Roadmap:
+      - roadmap/index.md
+      - Fast track (10 weeks): roadmap/fast-track-10wk.md
+      - Deep track: roadmap/deep-track.md
+      - Job market: roadmap/job-market.md
+      - The irreplaceable engineer: roadmap/irreplaceable-engineer.md
+  - Tracks:
+      - tracks/index.md
+      - LKD chapter map: tracks/lkd-map.md
+  - Lessons:
+      - lessons/index.md
+      - "Week 1":
+          - lessons/w01/01-what-a-kernel-is.md
+          - lessons/w01/02-power-on-to-login.md
+          - lessons/w01/03-processes-and-task-struct.md
+          - lessons/w01/04-system-calls.md
+          - lessons/w01/05-cpu-arm64-primer.md
+  - Labs:
+      - labs/index.md
+      - "Lab 01 · Boot arm64 in QEMU": labs/lab01-qemu-arm64-boot.md
+  - Projects: projects/index.md
+  - Illustrations: illustrations/index.md
+  - Interview:
+      - interview/index.md
+      - Question bank: interview/question-bank.md
+      - Mock interview programme: interview/mock-programme.md
+  - Open source: opensource/index.md
+  - Resources: resources/books.md
+  - How this platform works: platform.md
