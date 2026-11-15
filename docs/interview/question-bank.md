@@ -50,6 +50,23 @@ Levels: 🟢 beginner · 🟡 intermediate · 🔴 advanced · 🎭 scenario (Ca
 - 🟡 How does a snap get access to `/dev/i2c-1`?
 ??? success "Model answer"
     Under strict confinement, the snap declares a plug on the `i2c` interface. Its slot is provided by the gadget snap, which names the bus path. The interface is connected (`snap connect` or auto-connect via a store assertion). snapd then generates AppArmor rules and a device cgroup entry allowing exactly that device node. Debug denials with `journalctl` / `snappy-debug`.
+- 🟢 What's the difference between dpkg and APT?
+??? success "Model answer"
+    dpkg installs, removes and queries individual `.deb` files on the local system. It runs maintainer scripts, tracks file ownership and package states in `/var/lib/dpkg`, but doesn't fetch packages or resolve dependencies. APT works on top: it reads repository sources, verifies signed indexes, resolves dependencies (Depends/Recommends/Conflicts/Breaks), picks versions by pin priority, downloads and verifies `.deb`s, then calls dpkg in the right order.
+- 🟢 What are the five pockets of an Ubuntu release, and what goes in each?
+- 🟡 What's the difference between a source package and a binary package? Which files make up a source package?
+??? success "Model answer"
+    A source package is what you *build from*: a `.dsc` (description + hashes, signed), the pristine upstream `.orig.tar.*` and the packaging `.debian.tar.*` (or a single tarball for native packages). One source package can produce several binary packages (`.deb`), the installable, architecture-specific results, e.g. `openssl`, `libssl3`, `libssl-dev`. Launchpad and Debian accept source uploads and build binaries on their own builders.
+- 🟡 Explain the Debian version string `2:1.4~rc2-3ubuntu0.1`.
+??? success "Model answer"
+    Epoch `2` (overrides any version without a higher epoch, used only after a numbering mistake). Upstream version `1.4~rc2` (`~` sorts *before* everything, so this is lower than `1.4`). Debian revision `3`. `ubuntu0.1` is an Ubuntu change on top of Debian's revision 3, numbered `0.1` as is typical for a stable/security update to an already-released Ubuntu so it doesn't collide with a later `ubuntu1` in the development release.
+- 🟡 What do `Breaks` and `Replaces` do together, and when do you need them?
+- 🟡 Your postinst fails on upgrade. What state is the package in and how do you recover?
+- 🔴 Walk me through what happens between `dput` of a source package and a user receiving the update on Ubuntu.
+??? success "Model answer"
+    The signed `_source.changes` is uploaded to Launchpad, which checks the signature against the uploader's registered key and their upload rights (PPA owner, or archive permissions). Launchpad builds binaries in clean chroots on each enabled architecture. For the main archive, packages land in `-proposed`. There, autopkgtests for the package and its reverse dependencies run, installability is checked, and the proposed-migration tool lets it migrate to the release pocket (development release) when nothing regresses. For stable releases, an SRU goes through review, `-proposed`, user verification of the test case and a minimum ageing period, then is copied to `-updates`, often with phased rollout. Security fixes are built in a private PPA and published to `-security` with a USN. Mirrors sync; users get it via `apt upgrade` or unattended-upgrades.
+- 🔴 How does Ubuntu handle a library ABI break (SONAME bump)? What's a transition?
+- 🎭 The customer's devices run an Ubuntu LTS with their own apps from a private PPA. A security fix for a library they also ship privately is released. How do you make sure their devices get it and don't keep the vulnerable private copy?
 - 🔴 Explain how Ubuntu Core performs a transactional kernel update with rollback.
 - 🎭 A silicon partner wants Ubuntu certified on their new board. Plan the enablement work.
 

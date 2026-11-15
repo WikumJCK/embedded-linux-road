@@ -1,0 +1,281 @@
+<meta charset="utf-8">
+<title>Inside apt install</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: left = the three places the work happens (archive, APT, dpkg) with parts that light up;
+   right = step card, the chain of trust, dpkg's state machine, and a terminal that fills in like a real install. */
+:root {
+  --paper: #F1F5F4; --panel: #FFFFFF; --ink: #12201E; --muted: #586A67; --line: #D2DCDA;
+  --copper: #B0521C; --mask: #0D7A68; --violet: #5847C2; --bad: #B4233C; --good: #0D7A68;
+  --term-bg: #0F1A19; --term-fg: #CFE3DE; --term-dim: #6F8984; --term-bad: #FF8A9B; --term-good: #7FE0C6;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --violet: #A397F5; --bad: #F07A8E; --good: #3CC5A9;
+  --term-bg: #070D0C; --term-fg: #CFE3DE; --term-dim: #5E7772; --term-bad: #FF8A9B; --term-good: #7FE0C6; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --paper: #0C1514; --panel: #13201E; --ink: #E3ECEA; --muted: #92A5A1; --line: #253532;
+  --copper: #E58A52; --mask: #3CC5A9; --violet: #A397F5; --bad: #F07A8E; --good: #3CC5A9;
+  --term-bg: #070D0C; --term-fg: #CFE3DE; --term-dim: #5E7772; --term-bad: #FF8A9B; --term-good: #7FE0C6; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--paper); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55; margin: 0;
+  padding-block: 20px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px 24px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--copper); }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 4vw, 38px); line-height: 1.1; margin: 4px 0 0; text-wrap: balance; }
+h1 code { font-family: var(--font-mono); font-weight: 600; color: var(--copper); }
+.sub { color: var(--muted); margin: 6px 0 0; max-width: 62ch; }
+.opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--panel); }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 500 13px var(--font-body); padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.tamper { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; }
+.tamper input { accent-color: var(--bad); }
+button:focus-visible, .tamper:focus-within { outline: 2px solid var(--copper); outline-offset: 2px; }
+
+.main { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr); gap: 18px; align-items: start; }
+.zones { display: grid; gap: 12px; }
+.zone { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.zone h3 { margin: 0 0 8px; font: 600 12px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+.zone h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.parts { display: grid; gap: 6px; }
+.part { border: 1.5px solid var(--line); border-radius: 9px; padding: 7px 10px; transition: all .3s ease; }
+.part b { font-weight: 600; font-size: 13.5px; }
+.part span { display: block; font: 11.5px var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.part.on { border-color: var(--copper); background: color-mix(in srgb, var(--copper) 9%, transparent); }
+.part.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+
+.side { display: grid; gap: 14px; min-width: 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.step-no { font: 600 12px var(--font-mono); color: var(--copper); letter-spacing: .06em; }
+.card h2 { font-family: var(--font-display); font-size: 22px; line-height: 1.2; margin: 2px 0 8px; }
+.card p { margin: 8px 0 0; max-width: 62ch; }
+.card .analogy { font-size: 16.5px; }
+.card ul { margin: 8px 0 0; padding-left: 18px; } .card li { margin: 4px 0; }
+.card code { font-family: var(--font-mono); font-size: .86em; background: color-mix(in srgb, var(--copper) 10%, transparent); padding: 1px 5px; border-radius: 4px; }
+.panel-title { font: 600 11.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.link { border: 1.5px dashed var(--line); border-radius: 9px; padding: 6px 10px; font: 12px var(--font-mono); color: var(--muted); transition: all .3s; }
+.link small { display: block; font: 11px var(--font-body); }
+.link.ok { border-style: solid; border-color: var(--good); color: var(--ink); }
+.link.ok::before { content: "✓ "; color: var(--good); font-weight: 700; }
+.link.fail { border-style: solid; border-color: var(--bad); color: var(--bad); }
+.link.fail::before { content: "✗ "; font-weight: 700; }
+.arrow { color: var(--muted); font-size: 13px; }
+
+.states { display: flex; flex-wrap: wrap; gap: 6px; }
+.state { font: 12px var(--font-mono); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); transition: all .3s; }
+.state.past { color: var(--ink); border-color: var(--mask); }
+.state.now { background: var(--violet); border-color: var(--violet); color: var(--panel); }
+
+.term { background: var(--term-bg); color: var(--term-fg); border-radius: 10px; padding: 12px 14px; font: 12px/1.6 var(--font-mono); overflow-x: auto; white-space: pre; min-height: 150px; max-height: 320px; overflow-y: auto; }
+.term .dim { color: var(--term-dim); } .term .bad { color: var(--term-bad); } .term .good { color: var(--term-good); }
+.term .new { animation: fadein .5s ease; }
+@keyframes fadein { from { opacity: .2; } to { opacity: 1; } }
+
+.nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { font: 600 14px var(--font-body); border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 9px 16px; cursor: pointer; }
+.btn.primary { background: var(--copper); border-color: var(--copper); color: var(--panel); }
+.btn:disabled { opacity: .4; cursor: default; }
+.hint { color: var(--muted); font-size: 13px; }
+.hint kbd { font: 600 11px var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; background: var(--panel); }
+.quiz { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+.quiz summary { cursor: pointer; font-weight: 600; }
+.quiz ol { margin: 10px 0 0; padding-left: 20px; }
+
+@media (max-width: 820px) { .main { grid-template-columns: 1fr; } .zones { order: 2; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">Week 2 · Lesson 2.2 · dpkg and APT</div>
+      <h1>Inside <code>apt install</code></h1>
+      <p class="sub">One command, ten steps. Watch APT prove the package is genuine, work out what else it needs, and hand it to dpkg to unpack and configure. Then tamper with the package and watch it get caught.</p>
+    </div>
+    <div class="opts">
+      <div class="seg" role="group" aria-label="Explanation depth">
+        <button id="m-simple" aria-pressed="true">Simple</button>
+        <button id="m-real" aria-pressed="false">Real detail</button>
+      </div>
+      <label class="tamper"><input type="checkbox" id="tamper"> Tamper with the .deb</label>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="zones">
+      <div class="zone">
+        <h3>Archive / PPA <span>a web server</span></h3>
+        <div class="parts">
+          <div class="part" data-k="inrelease"><b>InRelease</b><span>dists/noble/InRelease · signed index of indexes</span></div>
+          <div class="part" data-k="packages"><b>Packages index</b><span>dists/noble/main/binary-arm64/Packages.xz</span></div>
+          <div class="part" data-k="pool"><b>The .deb file</b><span>pool/main/s/sht3x-logd/sht3x-logd_0.1.0-1~ppa1_arm64.deb</span></div>
+        </div>
+      </div>
+      <div class="zone">
+        <h3>APT <span>the planner</span></h3>
+        <div class="parts">
+          <div class="part" data-k="sources"><b>Sources + keys</b><span>/etc/apt/sources.list.d/*.sources · Signed-By keyrings</span></div>
+          <div class="part" data-k="lists"><b>Local index copies</b><span>/var/lib/apt/lists/</span></div>
+          <div class="part" data-k="solver"><b>Dependency solver</b><span>Depends · Recommends · Conflicts · Breaks</span></div>
+          <div class="part" data-k="cache"><b>Download cache</b><span>/var/cache/apt/archives/</span></div>
+        </div>
+      </div>
+      <div class="zone">
+        <h3>dpkg <span>the installer</span></h3>
+        <div class="parts">
+          <div class="part" data-k="ar"><b>Unpack the archive</b><span>ar: debian-binary · control.tar.zst · data.tar.zst</span></div>
+          <div class="part" data-k="scripts"><b>Maintainer scripts</b><span>preinst · postinst · prerm · postrm</span></div>
+          <div class="part" data-k="db"><b>dpkg database</b><span>/var/lib/dpkg/status · info/sht3x-logd.list</span></div>
+          <div class="part" data-k="triggers"><b>Triggers</b><span>man-db · systemd · ldconfig</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card" aria-live="polite">
+        <div class="step-no" id="stepno"></div>
+        <h2 id="title"></h2>
+        <div id="text"></div>
+      </div>
+      <div class="card">
+        <div class="panel-title">Chain of trust</div>
+        <div class="chain" id="chain">
+          <div class="link" data-c="key">archive key<small>on your disk</small></div><span class="arrow">→</span>
+          <div class="link" data-c="inrelease">InRelease<small>GPG signature</small></div><span class="arrow">→</span>
+          <div class="link" data-c="packages">Packages<small>SHA256 in InRelease</small></div><span class="arrow">→</span>
+          <div class="link" data-c="deb">.deb<small>SHA256 in Packages</small></div>
+        </div>
+        <div class="panel-title" style="margin-top:14px">dpkg state of sht3x-logd</div>
+        <div class="states" id="states">
+          <span class="state" data-s="not-installed">not-installed</span>
+          <span class="state" data-s="half-installed">half-installed</span>
+          <span class="state" data-s="unpacked">unpacked</span>
+          <span class="state" data-s="half-configured">half-configured</span>
+          <span class="state" data-s="triggers-pending">triggers-pending</span>
+          <span class="state" data-s="installed">installed</span>
+        </div>
+      </div>
+      <div class="term" id="term" aria-label="Terminal output"></div>
+    </div>
+  </div>
+
+  <div class="nav">
+    <div class="btns">
+      <button class="btn" id="prev">◀ Back</button>
+      <button class="btn primary" id="next">Next ▶</button>
+      <button class="btn" id="restart">↺ Restart</button>
+    </div>
+    <div class="hint">Keys: <kbd>←</kbd> <kbd>→</kbd> · then replay with "Tamper" switched on</div>
+  </div>
+
+  <details class="quiz">
+    <summary>Check yourself</summary>
+    <ol>
+      <li>The .deb itself isn't signed. So how does APT know it wasn't modified?</li>
+      <li>Why does a package go through an <code>unpacked</code> state before <code>installed</code>, and what does <code>dpkg --configure -a</code> fix?</li>
+      <li>Which step would fail if you added a PPA but not its key?</li>
+      <li>Your postinst script exits with status 1. What state is the package left in, and what does the user see?</li>
+      <li>Why are Recommends installed by default, and how do minimal images turn that off?</li>
+    </ol>
+  </details>
+</div>
+
+<script>
+const PKG = "sht3x-logd", VER = "0.1.0-1~ppa1";
+const STEPS = [
+  { k: ["sources"], chain: {}, state: "not-installed", title: "You type the command",
+    simple: `<p class="analogy">You order a part from a catalogue. APT is the purchasing department: it knows which suppliers you trust, and it checks every delivery before anything gets fitted to your machine.</p>`,
+    real: `<ul><li>APT reads its sources. On Ubuntu 24.04+ they're in <b>deb822</b> format: <code>/etc/apt/sources.list.d/ubuntu.sources</code>, plus one file per PPA.</li><li>Each source has <code>URIs</code>, <code>Suites</code> (e.g. <code>noble noble-updates noble-security</code>), <code>Components</code> (main, universe…) and <code>Signed-By</code>, the key allowed to sign it.</li></ul>`,
+    term: [`<span class="dim">$</span> sudo apt install ${PKG}`] },
+  { k: ["inrelease","lists"], chain: { key: "ok", inrelease: "ok" }, state: "not-installed", title: "The signed index (from apt update)",
+    simple: `<p class="analogy">Earlier, <code>apt update</code> fetched each supplier's catalogue cover page, which carries the supplier's <b>wax seal</b> (a GPG signature). APT checked the seal against the stamp you keep on file.</p>`,
+    real: `<ul><li><code>InRelease</code> is an inline-signed file. It lists the <b>SHA256</b> of every index file in the suite.</li><li>APT verifies it with <code>gpgv</code> against the keyring named in <code>Signed-By</code> (e.g. <code>/usr/share/keyrings/ubuntu-archive-keyring.gpg</code>).</li><li><code>Valid-Until</code> stops an attacker replaying an old (vulnerable) index forever.</li><li>No matching key gives <code>NO_PUBKEY</code>, and that source is ignored.</li></ul>`,
+    term: [`<span class="dim">Reading package lists... Done</span>`] },
+  { k: ["packages","lists"], chain: { key: "ok", inrelease: "ok", packages: "ok" }, state: "not-installed", title: "Find the package in the index",
+    simple: `<p class="analogy">The catalogue lists every part with its exact weight and a fingerprint. If the fingerprint of what arrives doesn't match, it's not the part you ordered.</p>`,
+    real: `<ul><li>The <code>Packages</code> index (its hash is checked against InRelease) has one stanza per binary package: <code>Package</code>, <code>Version</code>, <code>Architecture</code>, <code>Depends</code>, <code>Filename</code>, <code>Size</code>, <code>SHA256</code>.</li><li>Many versions may exist across sources. APT picks the candidate by <b>pin priority</b> (default 500; installed = 100), then the highest version. Check with <code>apt policy ${PKG}</code>.</li></ul>`,
+    term: [`<span class="dim">Building dependency tree... Done</span>`, `<span class="dim">Reading state information... Done</span>`] },
+  { k: ["solver"], chain: { key: "ok", inrelease: "ok", packages: "ok" }, state: "not-installed", title: "Work out the dependencies",
+    simple: `<p class="analogy">The part needs two other parts to work. The planner checks what you already have, orders what's missing, and refuses plans that would break something else.</p>`,
+    real: `<ul><li>Hard requirements: <code>Depends</code> and <code>Pre-Depends</code>. Installed by default: <code>Recommends</code> (unless <code>--no-install-recommends</code>). Only shown: <code>Suggests</code>.</li><li>Negative relations: <code>Conflicts</code>, <code>Breaks</code>. <code>Provides</code> gives virtual packages.</li><li>Here <code>libc6 (&gt;= 2.34)</code> and <code>libsystemd0</code> are already installed, so only one new package is needed.</li></ul>`,
+    term: [`The following NEW packages will be installed:`, `  ${PKG}`, `0 upgraded, 1 newly installed, 0 to remove and 0 not upgraded.`, `Need to get 14.2 kB of archives.`] },
+  { k: ["pool","cache"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "check" }, state: "not-installed", title: "Download and verify the .deb",
+    simple: `<p class="analogy">The part arrives. Before unpacking it, APT takes its fingerprint and compares it with the catalogue. Only a perfect match gets through.</p>`,
+    real: `<ul><li>The file goes to <code>/var/cache/apt/archives/partial/</code>, then its SHA256 is compared with the <code>Packages</code> stanza.</li><li>The .deb has <b>no signature of its own</b>. Its trust comes entirely from this hash chain: key → InRelease → Packages → .deb.</li><li>That's why HTTP mirrors are safe for integrity, though TLS still helps privacy.</li></ul>`,
+    term: [`Get:1 https://ppa.launchpadcontent.net/you/sensors/ubuntu noble/main arm64 ${PKG} arm64 ${VER} [14.2 kB]`, `Fetched 14.2 kB in 1s (18.9 kB/s)`],
+    tamper: { title: "Hash mismatch: install refused",
+      simple: `<p class="analogy">Someone swapped a byte in the part on its way to you. The fingerprint doesn't match, so APT throws it away and installs <b>nothing</b>. Your system is untouched.</p>`,
+      real: `<ul><li>The computed SHA256 differs from the one in <code>Packages</code>, so APT aborts before dpkg ever runs.</li><li>This is what protects you from a compromised mirror or a man-in-the-middle.</li><li>Real-world causes: a broken proxy cache, a mirror mid-sync, disk corruption. Fix: <code>apt clean</code>, retry, change mirror.</li></ul>`,
+      term: [`Get:1 https://ppa.launchpadcontent.net/you/sensors/ubuntu noble/main arm64 ${PKG} arm64 ${VER} [14.2 kB]`, `<span class="bad">Err:1 https://ppa.launchpadcontent.net/you/sensors/ubuntu noble/main arm64 ${PKG} arm64 ${VER}</span>`, `<span class="bad">  Hash Sum mismatch</span>`, `<span class="bad">E: Failed to fetch .../${PKG}_${VER}_arm64.deb  Hash Sum mismatch</span>`] } },
+  { k: ["ar"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "ok" }, state: "half-installed", title: "dpkg opens the package",
+    simple: `<p class="analogy">Inside the box: a label (what it is, what it needs), a bag of files, and an instruction sheet with steps to run before and after fitting.</p>`,
+    real: `<ul><li>A .deb is an <code>ar</code> archive: <code>debian-binary</code> ("2.0"), <code>control.tar.zst</code> (control file, md5sums, conffiles, maintainer scripts) and <code>data.tar.zst</code> (the files, laid out from <code>/</code>).</li><li>Try: <code>ar t pkg.deb</code>, <code>dpkg-deb -I pkg.deb</code>, <code>dpkg-deb -c pkg.deb</code>.</li><li>dpkg runs <code>preinst install</code> first, if present.</li></ul>`,
+    term: [`Selecting previously unselected package ${PKG}.`, `(Reading database ... 74213 files and directories currently installed.)`, `Preparing to unpack .../${PKG}_${VER}_arm64.deb ...`] },
+  { k: ["ar","db"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "ok" }, state: "unpacked", title: "Unpack the files",
+    simple: `<p class="analogy">The files are placed on the shelves, and every single one is written in the inventory book, so dpkg can remove them cleanly later.</p>`,
+    real: `<ul><li>Files from <code>data.tar</code> are extracted (as <code>.dpkg-new</code>, then renamed atomically).</li><li>The list goes to <code>/var/lib/dpkg/info/${PKG}.list</code>, with hashes in <code>.md5sums</code>. <code>dpkg -S /usr/bin/sht3x-logd</code> asks "who owns this file?".</li><li>Two packages shipping the same file causes an error unless <code>Replaces</code> allows it.</li><li>State is now <b>unpacked</b>: files are present but not configured.</li></ul>`,
+    term: [`Unpacking ${PKG} (${VER}) ...`] },
+  { k: ["scripts","db"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "ok" }, state: "half-configured", title: "Configure: run postinst",
+    simple: `<p class="analogy">The fitter follows the "after installation" steps: create the user account, switch the service on, start it.</p>`,
+    real: `<ul><li><code>postinst configure</code> runs. With debhelper, <code>dh_installsystemd</code> generated snippets that enable and start <code>${PKG}.service</code> via <code>deb-systemd-helper</code> and <code>deb-systemd-invoke</code>.</li><li><b>Conffiles</b> under <code>/etc</code> are registered. On upgrade, dpkg keeps your edits and prompts if both changed.</li><li>If postinst fails, the package stays <b>half-configured</b> and apt reports an error. <code>dpkg --configure -a</code> retries.</li></ul>`,
+    term: [`Setting up ${PKG} (${VER}) ...`, `Created symlink /etc/systemd/system/multi-user.target.wants/${PKG}.service → /usr/lib/systemd/system/${PKG}.service.`] },
+  { k: ["triggers"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "ok" }, state: "triggers-pending", title: "Triggers: shared work, done once",
+    simple: `<p class="analogy">Several deliveries touched the manual library. Instead of reindexing after each one, the librarian reindexes once at the end.</p>`,
+    real: `<ul><li>A package declares interest in a path or event (in <code>triggers</code> files). Other packages touching it <i>activate</i> the trigger.</li><li>Examples: man-db reindexes man pages, <code>ldconfig</code> after new libraries, and systemd reloads units.</li><li>The triggers run once, after all the unpacks in this run.</li></ul>`,
+    term: [`Processing triggers for man-db (2.12.0-4build2) ...`] },
+  { k: ["db"], chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "ok" }, state: "installed", title: "Installed",
+    simple: `<p class="analogy">Fitted, switched on and logged. And because every file is recorded, it can be removed (<code>remove</code>) or wiped including its settings (<code>purge</code>) without leaving junk behind.</p>`,
+    real: `<ul><li><code>dpkg -l ${PKG}</code> shows <code>ii</code> (desired=install, status=installed).</li><li><code>apt-mark showauto</code>: dependencies pulled in automatically get removed by <code>apt autoremove</code> when no longer needed.</li><li>Logs: <code>/var/log/apt/history.log</code>, <code>/var/log/dpkg.log</code>.</li></ul>`,
+    term: [`<span class="dim">$</span> dpkg -l ${PKG} | tail -1`, `<span class="good">ii  ${PKG}  ${VER}  arm64  SHT3x temperature/humidity logger</span>`] },
+];
+
+let i = 0, mode = "simple";
+const $ = (id) => document.getElementById(id);
+const tampered = () => $("tamper").checked;
+const steps = () => tampered() ? STEPS.slice(0, 5) : STEPS;
+const view = (s) => (tampered() && s.tamper) ? Object.assign({}, s, s.tamper, { chain: { key: "ok", inrelease: "ok", packages: "ok", deb: "fail" } }) : s;
+const ORDER = ["not-installed","half-installed","unpacked","half-configured","triggers-pending","installed"];
+
+function render() {
+  const S = steps(); i = Math.max(0, Math.min(S.length - 1, i));
+  const s = view(S[i]);
+  $("stepno").textContent = `STEP ${i + 1} / ${S.length}`;
+  $("title").textContent = s.title;
+  $("text").innerHTML = mode === "simple" ? s.simple : s.real;
+  document.querySelectorAll(".part").forEach(p => {
+    const on = s.k.includes(p.dataset.k);
+    p.classList.toggle("on", on && !(tampered() && s.tamper && p.dataset.k === "pool"));
+    p.classList.toggle("bad", !!(tampered() && s.tamper && p.dataset.k === "pool"));
+  });
+  document.querySelectorAll(".link").forEach(l => {
+    const st = s.chain[l.dataset.c];
+    l.classList.toggle("ok", st === "ok"); l.classList.toggle("fail", st === "fail");
+  });
+  const now = ORDER.indexOf(s.state);
+  document.querySelectorAll(".state").forEach(e => {
+    const k = ORDER.indexOf(e.dataset.s);
+    e.classList.toggle("now", k === now); e.classList.toggle("past", k < now);
+  });
+  const lines = [];
+  S.slice(0, i + 1).forEach((x, n) => { view(x).term.forEach(t => lines.push({ t, fresh: n === i })); });
+  $("term").innerHTML = lines.map(l => `<div class="${l.fresh ? "new" : ""}">${l.t}</div>`).join("");
+  $("term").scrollTop = $("term").scrollHeight;
+  $("prev").disabled = i === 0; $("next").disabled = i === S.length - 1;
+}
+function setMode(m) { mode = m; $("m-simple").setAttribute("aria-pressed", m === "simple"); $("m-real").setAttribute("aria-pressed", m === "real"); render(); }
+$("m-simple").onclick = () => setMode("simple"); $("m-real").onclick = () => setMode("real");
+$("tamper").onchange = () => { i = 0; render(); };
+$("prev").onclick = () => { i--; render(); }; $("next").onclick = () => { i++; render(); }; $("restart").onclick = () => { i = 0; render(); };
+document.addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; if (e.key === "ArrowRight") { i++; render(); } if (e.key === "ArrowLeft") { i--; render(); } });
+render();
+</script>

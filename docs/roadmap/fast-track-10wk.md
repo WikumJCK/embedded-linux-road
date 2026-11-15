@@ -47,14 +47,14 @@
 
 | # | Lesson | Pri | Key concepts |
 |---|---|---|---|
-| 2.1 | Ubuntu vs Yocto: two philosophies | P0 | Binary distro vs build-from-source · archive, pockets (release/updates/security/proposed) · LTS cadence · HWE kernels · Ubuntu flavours for IoT (Server, Core, Desktop) |
-| 2.2 | dpkg and APT internals | P0 | .deb = ar(control.tar, data.tar) · maintainer scripts (preinst/postinst…) · dependency resolution · `/var/lib/dpkg` · apt sources (deb822) · pinning · signed `InRelease` |
-| 2.3 | Anatomy of `debian/` | P0 | control · changelog · rules (dh sequencer) · copyright (DEP-5) · install files · source format 3.0 (quilt) · patches with quilt |
-| 2.4 | Building like Canonical | P0 | `dpkg-buildpackage` · `sbuild`/schroot · `lintian` · `autopkgtest` · Launchpad · PPAs · `dput` · signing with GPG |
-| 2.5 | Policy and good citizenship | P1 | Debian Policy highlights · versioning (epochs, `~`, `ubuntu1`) · library packaging, SONAME and symbols · systemd unit integration (`dh_installsystemd`) |
+| 2.1 | [Ubuntu vs Yocto: two philosophies](../lessons/w02/01-ubuntu-vs-yocto.md) | P0 | Binary distro vs build-from-source · archive, pockets (release/updates/security/proposed) · LTS cadence · HWE kernels · Ubuntu flavours for IoT (Server, Core, Desktop) |
+| 2.2 | [dpkg and APT internals](../lessons/w02/02-dpkg-and-apt.md) | P0 | .deb = ar(control.tar, data.tar) · maintainer scripts (preinst/postinst…) · dependency resolution · `/var/lib/dpkg` · apt sources (deb822) · pinning · signed `InRelease` |
+| 2.3 | [Anatomy of `debian/`](../lessons/w02/03-anatomy-of-debian-dir.md) | P0 | control · changelog · rules (dh sequencer) · copyright (DEP-5) · install files · source format 3.0 (quilt) · patches with quilt |
+| 2.4 | [Building like Canonical](../lessons/w02/04-building-like-canonical.md) | P0 | `dpkg-buildpackage` · `sbuild`/schroot · `lintian` · `autopkgtest` · Launchpad · PPAs · `dput` · signing with GPG |
+| 2.5 | [Policy and good citizenship](../lessons/w02/05-policy-libraries-systemd.md) | P1 | Debian Policy highlights · versioning (epochs, `~`, `ubuntu1`) · library packaging, SONAME and symbols · systemd unit integration (`dh_installsystemd`) |
 
-- **Lab:** inspect a real package: `apt source hello`, `dpkg-deb -c`, `dpkg-deb -e`; break a postinst and watch dpkg recover. :material-delete-alert:
-- **Build (P01):** [package your own C sensor daemon](../projects/index.md#p01) (reads SHT3x via `/dev/i2c-*` or hwmon), with a systemd unit, a man page, `lintian`-clean output, an `sbuild` build for arm64, and an upload to a PPA. :material-shield-check:
+- **Lab (Wed):** [Lab 02: dissect, break and repair Debian packages](../labs/lab02-debian-packages.md) :material-delete-alert:
+- **Build (P01):** [package your own C sensor daemon](../projects/p01-debian-package.md) (reads SHT3x via `/dev/i2c-*` or hwmon), with a systemd unit, a man page, `lintian`-clean output, an `sbuild` build for arm64, and an upload to a PPA. :material-shield-check:
 - **Boss fight #1 (Sun):** `/mock linux-fundamentals+packaging` (30 min).
 - **Interview questions:** "How would you add a patch to an Ubuntu package?" · "What is the difference between Depends, Recommends and Pre-Depends?" · "How does APT know a package is genuine?" · "Yocto or Ubuntu for a customer's IoT product? Discuss."
 - **Docs:** [Ubuntu Packaging Guide](https://canonical-ubuntu-packaging-guide.readthedocs-hosted.com/) · [Debian Policy](https://www.debian.org/doc/debian-policy/) · [Guide for Debian Maintainers](https://www.debian.org/doc/manuals/debmake-doc/) · [Launchpad PPA help](https://help.launchpad.net/Packaging/PPA)

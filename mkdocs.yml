@@ -77,10 +77,19 @@ nav:
           - lessons/w01/03-processes-and-task-struct.md
           - lessons/w01/04-system-calls.md
           - lessons/w01/05-cpu-arm64-primer.md
+      - "Week 2":
+          - lessons/w02/01-ubuntu-vs-yocto.md
+          - lessons/w02/02-dpkg-and-apt.md
+          - lessons/w02/03-anatomy-of-debian-dir.md
+          - lessons/w02/04-building-like-canonical.md
+          - lessons/w02/05-policy-libraries-systemd.md
   - Labs:
       - labs/index.md
       - "Lab 01 · Boot arm64 in QEMU": labs/lab01-qemu-arm64-boot.md
-  - Projects: projects/index.md
+      - "Lab 02 · Dissect and break packages": labs/lab02-debian-packages.md
+  - Projects:
+      - projects/index.md
+      - "P01 · Debian package": projects/p01-debian-package.md
   - Illustrations: illustrations/index.md
   - Interview:
       - interview/index.md

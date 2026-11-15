@@ -23,6 +23,8 @@ Projects are where knowledge turns into proof. Each one ends in a **public artef
 ---
 
 ## P01: Debian package for a C daemon {#p01}
+:material-book-open-page-variant: **Full step-by-step guide: [P01 · Package and publish a C sensor daemon](p01-debian-package.md)**
+
 **Goal:** `sht3x-logd`, a small C daemon that reads temperature/humidity (via `/dev/i2c-1` or hwmon sysfs) and logs to journald and a CSV.
 **Steps:** CMake project → `debmake`/`dh_make` → write `debian/control`, `rules` (dh), `changelog`, `copyright` (DEP-5), `.service` → `dpkg-buildpackage -us -uc` → `lintian -EvIL +pedantic` until clean → `sbuild -d noble --arch=arm64` → sign with GPG → upload to a Launchpad PPA → install on the Pi with `add-apt-repository`.
 **Done when:** `apt install sht3x-logd` on the Pi works from your PPA, the service starts, `lintian` is clean, and you can explain every file in `debian/`.
